@@ -1,0 +1,95 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User account and dietary preferences",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "photoURL": { "type": "string", "format": "uri" },
+        "dietaryPreferences": { "type": "array", "items": { "type": "string" } },
+        "allergies": { "type": "array", "items": { "type": "string" } },
+        "dailyCalorieGoal": { "type": "number" },
+        "currentCalories": { "type": "number" },
+        "macros": {
+          "type": "object",
+          "properties": {
+            "protein": { "type": "number" },
+            "carbs": { "type": "number" },
+            "fats": { "type": "number" }
+          }
+        }
+      },
+      "required": ["uid", "email"]
+    },
+    "GroupOrder": {
+      "title": "Group Order",
+      "description": "A collaborative food ordering session",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "sessionCode": { "type": "string" },
+        "restaurantName": { "type": "string" },
+        "restaurantId": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "locked", "completed"] },
+        "createdBy": { "type": "string", "description": "UID of the creator" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "participants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "uid": { "type": "string" },
+              "name": { "type": "string" },
+              "photoURL": { "type": "string" },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "name": { "type": "string" },
+                    "price": { "type": "number" },
+                    "quantity": { "type": "number" },
+                    "image": { "type": "string" },
+                    "description": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "required": ["sessionCode", "restaurantName", "status", "createdBy"]
+    },
+    "Restaurant": {
+      "title": "Restaurant",
+      "description": "Restaurant details and menu",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "image": { "type": "string" },
+        "rating": { "type": "number" },
+        "deliveryTime": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "badge": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "User",
+      "description": "User profiles and settings"
+    },
+    "/groupOrders/{orderId}": {
+      "schema": "GroupOrder",
+      "description": "Active and past group orders"
+    },
+    "/restaurants/{restaurantId}": {
+      "schema": "Restaurant",
+      "description": "Available restaurants"
+    }
+  }
+}

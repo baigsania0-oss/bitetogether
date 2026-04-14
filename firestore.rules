@@ -1,0 +1,116 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {uid}
+    // Fields:
+    //   - uid: string (required)
+    //   - displayName: string (optional)
+    //   - email: string (required)
+    //   - photoURL: string (optional)
+    //   - dietaryPreferences: list (optional)
+    //   - allergies: list (optional)
+    //   - dailyCalorieGoal: number (optional)
+    //   - currentCalories: number (optional)
+    //   - macros: map (optional)
+    //
+    // Collection: groupOrders
+    // Document ID: {orderId}
+    // Fields:
+    //   - sessionCode: string (required)
+    //   - restaurantName: string (required)
+    //   - status: string (required, enum: active, locked, completed)
+    //   - createdBy: string (required)
+    //   - createdAt: timestamp (required)
+    //   - participants: list (required)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isRecent(ts) {
+      return ts is timestamp && 
+             ts > request.time - duration.value(5, "m") &&
+             ts <= request.time;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data.uid is string && data.uid == request.auth.uid &&
+             isValidEmail(data.email) &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() < 100)) &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() < 500)) &&
+             (!('dailyCalorieGoal' in data) || (data.dailyCalorieGoal is number && data.dailyCalorieGoal >= 0)) &&
+             (!('dietaryPreferences' in data) || data.dietaryPreferences is list) &&
+             (!('allergies' in data) || data.allergies is list);
+    }
+
+    function isValidGroupOrder(data) {
+      return data.sessionCode is string && data.sessionCode.size() == 4 &&
+             data.restaurantName is string && data.restaurantName.size() < 100 &&
+             data.status in ['active', 'locked', 'completed'] &&
+             data.createdBy is string &&
+             data.participants is list &&
+             data.participants.size() <= 20;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && isValidUser(request.resource.data);
+      allow update: if isOwner(uid) && isValidUser(request.resource.data);
+    }
+
+    match /groupOrders/{orderId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && 
+                      isValidGroupOrder(request.resource.data) && 
+                      request.resource.data.createdBy == request.auth.uid &&
+                      isRecent(request.resource.data.createdAt);
+      allow update: if isAuthenticated() && 
+                      isValidGroupOrder(request.resource.data) &&
+                      // Only allow updates if the order is not completed
+                      resource.data.status != 'completed' &&
+                      // Ensure createdBy is immutable
+                      request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if isAuthenticated() && resource.data.createdBy == request.auth.uid;
+    }
+
+    match /restaurants/{restaurantId} {
+      allow read: if true; // Publicly readable
+      allow write: if false; // Read-only for now (managed by admin)
+    }
+
+    match /test/connection {
+      allow read: if true;
+    }
+  }
+}
